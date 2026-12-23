@@ -109,11 +109,12 @@ def _type(obj: dict) -> str:
 
 
 def person_name(person: dict) -> str:
-    """First name and primary surname."""
+    """First name and primary surname, with its prefix ("van", "de")."""
     primary = person.get("primary_name") or {}
     surnames = primary.get("surname_list") or [{}]
-    name = f"{primary.get('first_name', '')} {surnames[0].get('surname', '')}".strip()
-    return name or "Unknown"
+    surname = next((s for s in surnames if s.get("primary")), surnames[0])
+    parts = (primary.get("first_name"), surname.get("prefix"), surname.get("surname"))
+    return " ".join(part for part in parts if part) or "Unknown"
 
 
 def _media_handle(obj: dict) -> str | None:

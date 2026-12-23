@@ -14,6 +14,7 @@ from custom_components.gramps_ha.grampsweb_api import (
     GrampsWebError,
     next_occurrence,
     parse_date,
+    person_name,
     upcoming,
 )
 
@@ -94,6 +95,15 @@ def test_deathday_years_ago_counted_to_the_day():
 def test_sorted_soonest_first():
     entries = [{"person_name": n, "birth_date": d} for n, d in [("late", "1990-10-20"), ("soon", "1990-10-22")]]
     assert [e["person_name"] for e in upcoming("birthdays", entries, TODAY)] == ["soon", "late"]
+
+
+# --- person_name -------------------------------------------------------------
+
+def test_name_uses_the_primary_surname_and_its_prefix():
+    surnames = [{"surname": "Other", "primary": False},
+                {"prefix": "van", "surname": "Beethoven", "primary": True}]
+    assert person_name({"primary_name": {"first_name": "Ludwig", "surname_list": surnames}}) == "Ludwig van Beethoven"
+    assert person_name({}) == "Unknown"
 
 
 # --- fetch ------------------------------------------------------------------
