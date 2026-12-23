@@ -8,6 +8,7 @@ next occurrences for a given day, so days and years stay right between fetches.
 from __future__ import annotations
 
 import logging
+import threading
 from datetime import date
 
 import requests
@@ -108,11 +109,12 @@ def _type(obj: dict) -> str:
 
 
 def person_name(person: dict) -> str:
-    """First name and primary surname."""
+    """First name and primary surname, with its prefix ("van", "de")."""
     primary = person.get("primary_name") or {}
     surnames = primary.get("surname_list") or [{}]
-    name = f"{primary.get('first_name', '')} {surnames[0].get('surname', '')}".strip()
-    return name or "Unknown"
+    surname = next((s for s in surnames if s.get("primary")), surnames[0])
+    parts = (primary.get("first_name"), surname.get("prefix"), surname.get("surname"))
+    return " ".join(part for part in parts if part) or "Unknown"
 
 
 def _media_handle(obj: dict) -> str | None:
@@ -129,12 +131,19 @@ class GrampsWebAPI:
         self.password = password
         self.token: str | None = None
         self._session = requests.Session()
+        self._auth_lock = threading.Lock()
 
-    def _authenticate(self) -> None:
-        self._session.headers.pop("Authorization", None)
-        self.token = None
-        if not self.username:
-            return
+    def _authenticate(self, stale: str | None) -> None:
+        """Replace the token `stale`, unless another thread already has.
+
+        Photos are fetched in parallel; logging in once per thread trips the
+        login rate limit and drops the header under a running request.
+        """
+        with self._auth_lock:
+            if self.token == stale:
+                self._login()
+
+    def _login(self) -> None:
         try:
             response = self._session.post(
                 f"{self.url}/api/token/",
@@ -151,18 +160,23 @@ class GrampsWebAPI:
         if not token:
             raise GrampsWebAuthError("Gramps Web returned no access token")
         self.token = token
-        self._session.headers["Authorization"] = f"Bearer {token}"
 
     def _request(self, path: str, params: dict | None = None, timeout: int = 60) -> requests.Response:
         """GET path, logging in first and once more if the token expired."""
         if self.username and not self.token:
-            self._authenticate()
+            self._authenticate(None)
         url = f"{self.url}/api/{path.lstrip('/')}"
+
+        def get(token: str | None) -> requests.Response:
+            headers = {"Authorization": f"Bearer {token}"} if token else None
+            return self._session.get(url, params=params, headers=headers, timeout=timeout)
+
         try:
-            response = self._session.get(url, params=params, timeout=timeout)
+            token = self.token
+            response = get(token)
             if response.status_code == 401 and self.username:
-                self._authenticate()
-                response = self._session.get(url, params=params, timeout=timeout)
+                self._authenticate(token)
+                response = get(self.token)
         except requests.RequestException as err:
             raise GrampsWebError(f"Cannot reach Gramps Web: {err}") from err
         if response.status_code in (401, 403):

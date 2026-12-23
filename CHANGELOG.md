@@ -4,6 +4,15 @@ Newest changes first. This is an experimental fork of
 [greewoo/grampswebHA](https://github.com/greewoo/grampswebHA), originally
 [EdgarM73/grampswebHA](https://github.com/EdgarM73/grampswebHA).
 
+## 2026.12.1
+
+- Fixed: photos could fail with "denied access" (and stay missing until the next fetch) when
+  several loaded at once after the Gramps Web login had expired.
+- Fixed: surname prefixes were dropped ("Ludwig Beethoven" for "Ludwig van Beethoven"), and
+  with several surnames the first was shown instead of the primary one. Name sensors of such
+  people change.
+- Fixed: reconfigure accepted the URL and user of another entry.
+
 ## 2026.10.4
 
 Fixes from a code review. **Read before updating:**
