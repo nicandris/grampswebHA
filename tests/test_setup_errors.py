@@ -132,3 +132,16 @@ async def test_entries_from_older_versions_get_a_unique_id(hass):
         await hass.async_block_till_done()
     assert old.unique_id == "https://gramps.example|u"
     assert twin.unique_id is None  # left alone: the id is taken
+
+
+async def test_reconfigure_cannot_take_another_entrys_instance(hass):
+    MockConfigEntry(domain=DOMAIN, data=BASE, unique_id="https://gramps.example|u").add_to_hass(hass)
+    other = MockConfigEntry(domain=DOMAIN, data={**BASE, "url": "https://other.example"},
+                            unique_id="https://other.example|u")
+    other.add_to_hass(hass)
+    result = await other.start_reconfigure_flow(hass)
+    with patch(f"{API}.test_connection"), patch(f"{API}.fetch", return_value=RAW):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], BASE)
+        await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.ABORT and result["reason"] == "already_configured"
+    assert other.data["url"] == "https://other.example"
