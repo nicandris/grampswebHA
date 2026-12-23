@@ -1,5 +1,9 @@
 """Date logic and error handling of the Gramps Web client (no HA needed)."""
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
+from types import SimpleNamespace
 
 import pytest
 import requests
@@ -189,3 +193,29 @@ def test_server_errors_raise(requests_mock, kwargs):
     with pytest.raises(GrampsWebError) as err:
         GrampsWebAPI(URL, "u", "p").fetch(TODAY)
     assert not isinstance(err.value, GrampsWebAuthError)
+
+
+def test_parallel_requests_with_an_expired_token_log_in_once():
+    """Photos load in parallel: one login, and no request goes out without a token."""
+    logins, barrier = [], threading.Barrier(4)
+
+    class Session:  # not requests_mock: it serves one request at a time
+        headers = {"Authorization": "Bearer old"}
+
+        def get(self, url, headers=None, **kwargs):
+            auth = (headers or self.headers).get("Authorization")
+            if auth == "Bearer old":
+                barrier.wait(timeout=5)  # all four see the 401 together
+            status = 200 if auth == "Bearer new" else 401
+            return SimpleNamespace(status_code=status, ok=status == 200, content=b"img")
+
+        def post(self, url, **kwargs):
+            logins.append(url)
+            time.sleep(0.05)
+            return SimpleNamespace(status_code=200, ok=True, json=lambda: {"access_token": "new"})
+
+    api = GrampsWebAPI(URL, "u", "p")
+    api.token, api._session = "old", Session()
+    with ThreadPoolExecutor(4) as pool:
+        assert list(pool.map(api.get_thumbnail, ["m"] * 4)) == [b"img"] * 4
+    assert len(logins) == 1
