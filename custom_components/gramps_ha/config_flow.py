@@ -216,7 +216,9 @@ class GrampsHAConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             errors = _validate(user_input) or await self._test_login(user_input)
             if not errors:
                 unique_id = _unique_id(user_input)
-                if any(
+                if unique_id == _unique_id(entry.data):
+                    unique_id = entry.unique_id  # unchanged; None on an old duplicate
+                elif any(
                     other.unique_id == unique_id and other.entry_id != entry.entry_id
                     for other in self._async_current_entries(include_ignore=False)
                 ):

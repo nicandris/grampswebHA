@@ -145,3 +145,16 @@ async def test_reconfigure_cannot_take_another_entrys_instance(hass):
         await hass.async_block_till_done()
     assert result["type"] is FlowResultType.ABORT and result["reason"] == "already_configured"
     assert other.data["url"] == "https://other.example"
+
+
+@pytest.mark.parametrize("twin_id", [None, "https://gramps.example|u"])
+async def test_an_old_duplicate_can_still_change_its_settings(hass, twin_id):
+    MockConfigEntry(domain=DOMAIN, data=BASE, unique_id="https://gramps.example|u").add_to_hass(hass)
+    twin = MockConfigEntry(domain=DOMAIN, data=BASE, unique_id=twin_id)
+    twin.add_to_hass(hass)
+    result = await twin.start_reconfigure_flow(hass)
+    with patch(f"{API}.test_connection"), patch(f"{API}.fetch", return_value=RAW):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {**BASE, "num_birthdays": 3})
+        await hass.async_block_till_done()
+    assert result["reason"] == "reconfigure_successful"
+    assert twin.data["num_birthdays"] == 3 and twin.unique_id == twin_id
